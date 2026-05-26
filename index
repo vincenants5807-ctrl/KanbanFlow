@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KanbanFlow - 看板任务管理</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            background: #0f0f1a;
+            color: #d0d0d8;
+            height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+        }
+        header {
+            background: #14142a;
+            border-bottom: 1px solid #222244;
+            padding: 12px 24px;
+            display: flex; justify-content: space-between; align-items: center;
+            flex-shrink: 0;
+        }
+        .logo { font-size: 20px; font-weight: bold; }
+        .logo span { color: #8b5cf6; }
+        .header-actions { display: flex; gap: 6px; align-items: center; }
+        .h-btn {
+            padding: 7px 16px; background: #1a1a33;
+            border: 1px solid #2a2a4a; color: #888;
+            border-radius: 8px; cursor: pointer; font-size: 12px; transition: 0.2s;
+        }
+        .h-btn:hover { background: #222244; color: white; }
+        .h-btn.primary { background: #8b5cf6; color: white; border-color: #8b5cf6; }
+        .h-btn.primary:hover { background: #7c3aed; }
+        .board-title {
+            padding: 4px 12px; background: transparent;
+            border: 1px solid transparent; color: white;
+            font-size: 18px; font-weight: 700; border-radius: 6px; outline: none;
+        }
+        .board-title:hover { border-color: #2a2a4a; }
+        .board-title:focus { border-color: #8b5cf6; background: #1a1a33; }
+
+        .board-area {
+            flex: 1; display: flex; gap: 16px;
+            padding: 20px; overflow-x: auto;
+        }
+
+        /* 列 */
+        .column {
+            min-width: 300px; width: 300px;
+            background: #14142a;
+            border: 1px solid #222244;
+            border-radius: 14px;
+            display: flex; flex-direction: column;
+            flex-shrink: 0; max-height: 100%;
+        }
+        .col-header {
+            padding: 16px 18px 12px;
+            display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid #1e1e3a;
+        }
+        .col-title-row { display: flex; align-items: center; gap: 8px; }
+        .col-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+        .col-title {
+            font-size: 14px; font-weight: 600;
+            background: transparent; border: none; color: #d0d0d8;
+            outline: none; cursor: text; width: 120px;
+        }
+        .col-title:focus { border-bottom: 1px solid #8b5cf6; }
+        .col-count {
+            font-size: 11px; background: rgba(139,92,246,0.15);
+            color: #8b5cf6; padding: 2px 8px; border-radius: 10px;
+        }
+        .col-menu {
+            background: none; border: none; color: #444;
+            cursor: pointer; font-size: 16px; padding: 4px; transition: 0.2s;
+        }
+        .col-menu:hover { color: #888; }
+
+        .col-cards {
+            flex: 1; padding: 12px; overflow-y: auto;
+            display: flex; flex-direction: column; gap: 8px;
+            min-height: 60px;
+        }
+        .col-cards.drag-over { background: rgba(139,92,246,0.04); border-radius: 0 0 14px 14px; }
+
+        /* 卡片 */
+        .card {
+            background: #1a1a33;
+            border: 1px solid #2a2a4a;
+            border-radius: 10px;
+            padding: 14px 16px;
+            cursor: grab;
+            transition: 0.2s;
+            position: relative;
+        }
+        .card:hover { border-color: #3a3a5a; }
+        .card.dragging { opacity: 0.4; transform: rotate(2deg); }
+        .card-labels { display: flex; gap: 4px; margin-bottom: 8px; flex-wrap: wrap; }
+        .card-label {
+            font-size: 10px; padding: 2px 8px;
+            border-radius: 10px; font-weight: 600;
+        }
+        .card-title { font-size: 14px; font-weight: 500; line-height: 1.5; margin-bottom: 8px; word-break: break-word; }
+        .card-footer { display: flex; justify-content: space-between; align-items: center; }
+        .card-meta { display: flex; gap: 10px; font-size: 11px; color: #555; }
+        .card-meta span { display: flex; align-items: center; gap: 3px; }
+        .card-actions { display: flex; gap: 2px; }
+        .card-act-btn {
+            background: none; border: none; color: #333;
+            cursor: pointer; font-size: 13px; padding: 3px; transition: 0.2s;
+            border-radius: 4px;
+        }
+        .card-act-btn:hover { color: #888; background: rgba(255,255,255,0.04); }
+        .card-priority {
+            position: absolute; top: 0; left: 16px;
+            width: 4px; height: 20px; border-radius: 0 0 2px 2px;
+        }
+
+        /* 添加卡片 */
+        .add-card-area { padding: 0 12px 12px; }
+        .add-card-btn {
+            width: 100%; padding: 10px;
+            background: transparent;
+            border: 1px dashed #2a2a4a;
+            color: #444; border-radius: 8px;
+            cursor: pointer; font-size: 13px; transition: 0.2s;
+        }
+        .add-card-btn:hover { border-color: #444; color: #888; }
+        .add-card-form { display: none; }
+        .add-card-form.show { display: block; }
+        .card-form-input {
+            width: 100%; padding: 10px 14px;
+            background: #1a1a33; border: 1px solid #2a2a4a;
+            color: white; border-radius: 8px; font-size: 13px;
+            outline: none; margin-bottom: 8px; resize: none;
+        }
+        .card-form-input:focus { border-color: #8b5cf6; }
+        .card-form-btns { display: flex; gap: 6px; }
+        .priority-select {
+            padding: 6px 10px; background: #1a1a33;
+            border: 1px solid #2a2a4a; color: #888;
+            border-radius: 6px; font-size: 12px; outline: none;
+        }
+        .label-select {
+            padding: 6px 10px; background: #1a1a33;
+            border: 1px solid #2a2a4a; color: #888;
+            border-radius: 6px; font-size: 12px; outline: none;
+        }
+
+        /* 添加列按钮 */
+        .add-column-btn {
+            min-width: 280px;
+            background: rgba(139,92,246,0.05);
+            border: 1px dashed #2a2a4a;
+            border-radius: 14px;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; color: #444; font-size: 14px;
+            transition: 0.2s; flex-shrink: 0;
+        }
+        .add-column-btn:hover { border-color: #8b5cf6; color: #8b5cf6; }
+
+        /* 统计栏 */
+        .stats-bar {
+            background: #14142a;
+            border-top: 1px solid #222244;
+            padding: 8px 24px;
+            font-size: 11px; color: #444;
+            display: flex; justify-content: space-between;
+            flex-shrink: 0;
+        }
+
+        .toast {
+            position: fixed; bottom: 50px; left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            background: #14142a; border: 1px solid #2a2a4a;
+            color: white; padding: 10px 24px; border-radius: 12px;
+            font-size: 13px; opacity: 0; transition: 0.3s; z-index: 200;
+        }
+        .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+        .col-cards::-webkit-scrollbar { width: 4px; }
+        .col-cards::-webkit-scrollbar-thumb { background: #2a2a4a; border-radius: 2px; }
+        .board-area::-webkit-scrollbar { height: 6px; }
+        .board-area::-webkit-scrollbar-thumb { background: #2a2a4a; border-radius: 3px; }
+
+        @media (max-width: 768px) {
+            .column { min-width: 260px; width: 260px; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div style="display:flex;align-items:center;gap:12px;">
+            <div class="logo">📋 Kanban<span>Flow</span></div>
+            <input class="board-title" id="boardTitle" value="我的项目看板" onchange="saveBoard()">
+        </div>
+        <div class="header-actions">
+            <button class="h-btn" onclick="exportBoard()">📥 导出</button>
+            <button class="h-btn" onclick="resetBoard()">🔄 重置</button>
+            <button class="h-btn" onclick="filterCards('all')">📊 全部</button>
+            <button class="h-btn" onclick="filterCards('high')" style="color:#ef4444;">🔴 高优</button>
+        </div>
+    </header>
+
+    <div class="board-area" id="boardArea"></div>
+
+    <div class="stats-bar">
+        <span id="statsInfo">0 个任务 · 0 完成</span>
+        <span>拖拽卡片移动 · 数据自动保存</span>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+        // ========== 数据 ==========
+        const COLORS = ['#8b5cf6','#3b82f6','#22c55e','#f97316','#ef4444','#ec4899'];
+        const LABELS = [
+            { name: '功能', color: '#8b5cf6', bg: 'rgba(139,92,246,0.15)' },
+            { name: 'Bug', color: '#ef4444', bg: 'rgba(239,68,68,0.15)' },
+            { name: '优化', color: '#3b82f6', bg: 'rgba(59,130,246,0.15)' },
+            { name: '文档', color: '#22c55e', bg: 'rgba(34,197,94,0.15)' },
+            { name: '设计', color: '#ec4899', bg: 'rgba(236,72,153,0.15)' },
+            { name: '测试', color: '#f97316', bg: 'rgba(249,115,22,0.15)' },
+        ];
+        const PRIORITIES = { high: { color: '#ef4444', label: '高' }, medium: { color: '#f97316', label: '中' }, low: { color: '#22c55e', label: '低' }, none: { color: 'transparent', label: '无' } };
+
+        let board = loadBoard();
+        let dragCard = null;
+        let currentFilter = 'all';
+
+        function loadBoard() {
+            const saved = localStorage.getItem('kanban_board');
+            if (saved) return JSON.parse(saved);
+            return {
+                title: '我的项目看板',
+                columns: [
+                    { id: 'col1', title: '📋 待办', color: '#8b5cf6', cards: [
+                        { id: 'c1', title: '设计首页 UI 原型', labels: [0, 4], priority: 'high', date: '2024-12-20', desc: '' },
+                        { id: 'c2', title: '编写 API 文档', labels: [3], priority: 'medium', date: '', desc: '' },
+                        { id: 'c3', title: '修复登录页面 Bug', labels: [1], priority: 'high', date: '2024-12-18', desc: '' },
+                    ]},
+                    { id: 'col2', title: '🔄 进行中', color: '#3b82f6', cards: [
+                        { id: 'c4', title: '实现用户注册流程', labels: [0], priority: 'medium', date: '', desc: '' },
+                        { id: 'c5', title: '优化数据库查询性能', labels: [2], priority: 'low', date: '', desc: '' },
+                    ]},
+                    { id: 'col3', title: '👀 审核中', color: '#f97316', cards: [
+                        { id: 'c6', title: '代码审查: 支付模块', labels: [0, 5], priority: 'medium', date: '', desc: '' },
+                    ]},
+                    { id: 'col4', title: '✅ 已完成', color: '#22c55e', cards: [
+                        { id: 'c7', title: '搭建 CI/CD 流水线', labels: [2], priority: 'low', date: '2024-12-10', desc: '' },
+                    ]}
+                ]
+            };
+        }
+
+        function saveBoard() {
+            board.title = document.getElementById('boardTitle').value;
+            localStorage.setItem('kanban_board', JSON.stringify(board));
+            updateStats();
+        }
+
+        // ========== 渲染 ==========
+        function renderBoard() {
+            const area = document.getElementById('boardArea');
+            area.innerHTML = '';
+
+            board.columns.forEach((col, colIdx) => {
+                const filteredCards = col.cards.filter(c => {
+                    if (currentFilter === 'all') return true;
+                    return c.priority === currentFilter;
+                });
+
+                const colEl = document.createElement('div');
+                colEl.className = 'column';
+                colEl.innerHTML = `
+                    <div class="col-header">
+                        <div class="col-title-row">
+                            <div class="col-dot" style="background:${col.color}"></div>
+                            <input class="col-title" value="${col.title}" onchange="renameColumn(${colIdx}, this.value)">
+                            <span class="col-count">${filteredCards.length}</span>
+                        </div>
+                        <button class="col-menu" onclick="deleteColumn(${colIdx})" title="删除列">×</button>
+                    </div>
+                    <div class="col-cards" id="cards-${col.id}"
+                         ondragover="event.preventDefault(); this.classList.add('drag-over');"
+                         ondragleave="this.classList.remove('drag-over');"
+                         ondrop="dropCard(event, ${colIdx}); this.classList.remove('drag-over');">
+                        ${filteredCards.map((card, cardIdx) => renderCard(card, colIdx, col.cards.indexOf(card))).join('')}
+                    </div>
+                    <div class="add-card-area">
+                        <button class="add-card-btn" id="addBtn-${col.id}" onclick="showAddForm('${col.id}', ${colIdx})">＋ 添加卡片</button>
+                        <div class="add-card-form" id="addForm-${col.id}">
+                            <textarea class="card-form-input" id="cardInput-${col.id}" placeholder="输入任务标题..." rows="2" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();submitCard('${col.id}',${colIdx});}"></textarea>
+                            <div class="card-form-btns">
+                                <select class="priority-select" id="priInput-${col.id}">
+                                    <option value="none">无优先级</option>
+                                    <option value="low">🟢 低</option>
+                                    <option value="medium" selected>🟠 中</option>
+                                    <option value="high">🔴 高</option>
+                                </select>
+                                <select class="label-select" id="lblInput-${col.id}">
+                                    <option value="-1">无标签</option>
+                                    ${LABELS.map((l,i) => `<option value="${i}">${l.name}</option>`).join('')}
+                                </select>
+                                <button class="h-btn primary" onclick="submitCard('${col.id}',${colIdx})" style="font-size:12px;">添加</button>
+                                <button class="h-btn" onclick="hideAddForm('${col.id}')" style="font-size:12px;">取消</button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                area.appendChild(colEl);
+            });
+
+            // 添加列按钮
+            const addCol = document.createElement('div');
+            addCol.className = 'add-column-btn';
+            addCol.textContent = '＋ 添加新列';
+            addCol.onclick = addColumn;
+            area.appendChild(addCol);
+
+            updateStats();
+        }
+
+        function renderCard(card, colIdx, cardIdx) {
+            const labels = (card.labels || []).map(i => {
+                const l = LABELS[i];
+                return l ? `<span class="card-label" style="color:${l.color};background:${l.bg};">${l.name}</span>` : '';
+            }).join('');
+            const pri = PRIORITIES[card.priority || 'none'];
+            const dateStr = card.date ? `<span>📅 ${card.date}</span>` : '';
+
+            return `
+                <div class="card" draggable="true"
+                     ondragstart="startDrag(event, ${colIdx}, ${cardIdx})"
+                     ondragend="endDrag(event)">
+                    <div class="card-priority" style="background:${pri.color};"></div>
+                    ${labels ? `<div class="card-labels">${labels}</div>` : ''}
+                    <div class="card-title">${escHtml(card.title)}</div>
+                    <div class="card-footer">
+                        <div class="card-meta">
+                            ${dateStr}
+                            ${card.priority !== 'none' ? `<span style="color:${pri.color};">● ${pri.label}优先</span>` : ''}
+                        </div>
+                        <div class="card-actions">
+                            <button class="card-act-btn" onclick="editCard(${colIdx},${cardIdx})" title="编辑">✏️</button>
+                            <button class="card-act-btn" onclick="deleteCard(${colIdx},${cardIdx})" title="删除">🗑</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // ========== 拖拽 ==========
+        function startDrag(e, colIdx, cardIdx) {
+            dragCard = { colIdx, cardIdx };
+            e.target.classList.add('dragging');
+            e.dataTransfer.effectAllowed = 'move';
+        }
+
+        function endDrag(e) {
+            e.target.classList.remove('dragging');
+        }
+
+        function dropCard(e, targetColIdx) {
+            e.preventDefault();
+            if (!dragCard) return;
+            const { colIdx, cardIdx } = dragCard;
+            const card = board.columns[colIdx].cards.splice(cardIdx, 1)[0];
+            board.columns[targetColIdx].cards.push(card);
+            dragCard = null;
+            saveBoard();
+            renderBoard();
+        }
+
+        // ========== CRUD ==========
+        function showAddForm(colId, colIdx) {
+            document.getElementById('addBtn-' + colId).style.display = 'none';
+            document.getElementById('addForm-' + colId).classList.add('show');
+            document.getElementById('cardInput-' + colId).focus();
+        }
+
+        function hideAddForm(colId) {
+            document.getElementById('addBtn-' + colId).style.display = 'block';
+            document.getElementById('addForm-' + colId).classList.remove('show');
+        }
+
+        function submitCard(colId, colIdx) {
+            const input = document.getElementById('cardInput-' + colId);
+            const title = input.value.trim();
+            if (!title) return;
+            const priority = document.getElementById('priInput-' + colId).value;
+            const labelIdx = parseInt(document.getElementById('lblInput-' + colId).value);
+            const labels = labelIdx >= 0 ? [labelIdx] : [];
+
+            board.columns[colIdx].cards.push({
+                id: 'c' + Date.now(),
+                title,
+                labels,
+                priority,
+                date: '',
+                desc: ''
+            });
+            input.value = '';
+            saveBoard();
+            renderBoard();
+            showToast('✅ 卡片已添加');
+        }
+
+        function editCard(colIdx, cardIdx) {
+            const card = board.columns[colIdx].cards[cardIdx];
+            const newTitle = prompt('编辑任务标题:', card.title);
+            if (newTitle !== null && newTitle.trim()) {
+                card.title = newTitle.trim();
+                saveBoard();
+                renderBoard();
+            }
+        }
+
+        function deleteCard(colIdx, cardIdx) {
+            if (!confirm('确定删除此卡片？')) return;
+            board.columns[colIdx].cards.splice(cardIdx, 1);
+            saveBoard();
+            renderBoard();
+            showToast('🗑 卡片已删除');
+        }
+
+        function renameColumn(colIdx, name) {
+            board.columns[colIdx].title = name;
+            saveBoard();
+        }
+
+        function deleteColumn(colIdx) {
+            if (board.columns.length <= 1) { showToast('⚠️ 至少保留一列'); return; }
+            if (!confirm(`确定删除列 "${board.columns[colIdx].title}"？`)) return;
+            board.columns.splice(colIdx, 1);
+            saveBoard();
+            renderBoard();
+        }
+
+        function addColumn() {
+            const name = prompt('输入列名:', '新列');
+            if (!name) return;
+            board.columns.push({
+                id: 'col' + Date.now(),
+                title: name,
+                color: COLORS[board.columns.length % COLORS.length],
+                cards: []
+            });
+            saveBoard();
+            renderBoard();
+        }
+
+        function filterCards(filter) {
+            currentFilter = filter;
+            renderBoard();
+        }
+
+        function updateStats() {
+            const total = board.columns.reduce((s, c) => s + c.cards.length, 0);
+            const done = board.columns.length > 0 ? board.columns[board.columns.length-1].cards.length : 0;
+            document.getElementById('statsInfo').textContent = `${total} 个任务 · ${done} 已完成`;
+        }
+
+        function exportBoard() {
+            const json = JSON.stringify(board, null, 2);
+            const blob = new Blob([json], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.download = 'kanban-board.json';
+            a.href = URL.createObjectURL(blob);
+            a.click();
+            showToast('📥 看板数据已导出');
+        }
+
+        function resetBoard() {
+            if (!confirm('确定重置看板？所有数据将丢失！')) return;
+            localStorage.removeItem('kanban_board');
+            board = loadBoard();
+            document.getElementById('boardTitle').value = board.title;
+            renderBoard();
+            showToast('🔄 看板已重置');
+        }
+
+        function escHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg; t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 2200);
+        }
+
+        renderBoard();
+    </script>
+</body>
+</html>
